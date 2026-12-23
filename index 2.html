@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixed Asset Inventory | Test App</title>
+<style>
+:root{font-family:system-ui,Arial,sans-serif;color:#172b4d;background:#eef3f9}*{box-sizing:border-box}body{margin:0;padding:18px}.wrap{max-width:520px;margin:auto}h1{font-size:1.55rem;margin:10px 0 4px;color:#174b83}.sub{color:#54677c;font-size:.88rem;margin:0 0 18px}.card{background:#fff;border:1px solid #dce5f0;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 2px 8px #16395a12}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{padding:12px 8px;text-align:center;background:#eef5ff;border-radius:12px}.stat strong{display:block;font-size:1.5rem}.stat span{font-size:.78rem;color:#4a5f75}label{display:block;font-weight:650;margin-bottom:8px}input{width:100%;padding:13px;border:1px solid #9fb0c4;border-radius:10px;font:inherit}button{width:100%;padding:13px;border:0;border-radius:10px;background:#1769ad;color:#fff;font:inherit;font-weight:650;margin-top:10px;cursor:pointer}button.secondary{background:#e6eff8;color:#174b83}button:disabled{opacity:.6;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #f2b63f;outline-offset:2px}video{width:100%;border-radius:12px;margin-top:12px;background:#111;display:none}.msg{color:#42566d;min-height:1.4em;font-size:.9rem}.details{margin:0}.row{display:grid;grid-template-columns:42% 58%;padding:9px 0;border-bottom:1px solid #e5ebf2;gap:6px;overflow-wrap:anywhere}.row dt{font-weight:650;color:#506278}.row dd{margin:0}.note{font-size:.8rem;color:#53657a;line-height:1.5}.error{color:#a02222}.ok{color:#17633c}@media(max-width:350px){body{padding:10px}.card{padding:12px}.stat strong{font-size:1.2rem}}
+#authCard .authStatus{font-size:.92rem;color:#41566d;overflow-wrap:anywhere}#signOutBtn[hidden]{display:none}#signInBtn[hidden]{display:none}
+</style>
+</head>
+<body>
+<main class="wrap">
+<h1>Fixed Asset Inventory</h1>
+<p class="sub">QR Inventory Test App · Fictional records only</p>
+<section class="card" id="authCard" aria-label="Microsoft sign in">
+<h2>Microsoft 365 Sign-in</h2>
+<p id="authStatus" class="authStatus" role="status" aria-live="polite">Checking sign-in status...</p>
+<button id="signInBtn" type="button" hidden>Sign in with Microsoft</button>
+<button id="signOutBtn" type="button" class="secondary" hidden>Sign out</button>
+<p class="note">Sign-in test only. The asset records below are fictional and are not connected to SharePoint. Signing in does not make this public page private.</p>
+</section>
+<section class="card" aria-label="Inventory dashboard"><h2>Inventory Dashboard</h2><div class="grid"><div class="stat"><strong id="total">3</strong><span>Total</span></div><div class="stat"><strong id="verified">0</strong><span>Verified</span></div><div class="stat"><strong id="pending">3</strong><span>Pending</span></div></div><p id="progress" class="msg" aria-live="polite"></p></section>
+<section class="card"><h2>Find an Asset</h2><label for="assetID">Asset ID</label><input id="assetID" placeholder="Example: FA001" autocomplete="off"><button id="searchBtn" type="button">Search Asset</button><button id="scanBtn" type="button" class="secondary">📷 Scan QR Code</button><video id="scannerVideo" autoplay muted playsinline aria-label="QR camera preview"></video><button id="stopBtn" type="button" class="secondary" hidden>Stop Camera</button><p id="scannerMessage" class="msg" role="status" aria-live="polite"></p></section>
+<section class="card" id="result" aria-live="polite"><h2>Asset Details</h2><p>Search or scan an Asset ID to see details.</p></section>
+<section class="card"><h2>Test Results</h2><button id="exportBtn" type="button">Export Verification CSV</button><button id="resetBtn" type="button" class="secondary">Reset Test Verifications</button><p class="note">Verification is saved only in this browser on this device. It does not update SharePoint or OneDrive. Export your CSV before clearing browser data.</p></section>
+<p class="note">Prototype only. This public GitHub Pages app contains no real company asset data. Do not add confidential inventory records or credentials to its code.</p>
+</main>
+<script src="https://alcdn.msauth.net/browser/2.35.0/js/msal-browser.min.js"></script>
+<script>
+'use strict';
+const assets=[
+{id:'FA001',description:'Office Desk',store:'Store A',assetClass:'Furniture',cost:5000,deploymentDate:'2025-01-15',status:'Active'},
+{id:'FA002',description:'Laptop Computer',store:'Store B',assetClass:'IT Equipment',cost:35000,deploymentDate:'2025-02-10',status:'Active'},
+{id:'FA003',description:'Air Conditioner',store:'Store C',assetClass:'Equipment',cost:25000,deploymentDate:'2025-03-05',status:'Active'}
+];
+const key='fixed-asset-inventory-demo-verified-v1';
+let verified={};
+try{const saved=JSON.parse(localStorage.getItem(key)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))verified=saved;}catch(e){verified={};}
+const $=id=>document.getElementById(id);
+const knownIds=new Set(assets.map(a=>a.id));
+function save(){try{localStorage.setItem(key,JSON.stringify(verified));return true;}catch(e){$('scannerMessage').textContent='Browser storage is unavailable. Export your results before leaving.';return false;}}
+function updateDashboard(){const count=assets.filter(a=>Boolean(verified[a.id])).length;$('verified').textContent=count;$('pending').textContent=assets.length-count;$('progress').textContent=`${Math.round(count/assets.length*100)}% of sample assets verified`;}
+function addRow(dl,label,value){const div=document.createElement('div');div.className='row';const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=String(value);div.append(dt,dd);dl.append(div);}
+function showAsset(id){const asset=assets.find(a=>a.id===id);const panel=$('result');panel.replaceChildren();const h=document.createElement('h2');h.textContent='Asset Details';panel.append(h);if(!asset){const p=document.createElement('p');p.className='error';p.textContent=`Asset ${id||'(blank)'} was not found in the three sample records.`;panel.append(p);return;}const dl=document.createElement('dl');dl.className='details';addRow(dl,'Asset ID',asset.id);addRow(dl,'Description',asset.description);addRow(dl,'Store',asset.store);addRow(dl,'Asset Class',asset.assetClass);addRow(dl,'Cost',new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(asset.cost));addRow(dl,'Deployment Date',asset.deploymentDate);addRow(dl,'Asset Status',asset.status);addRow(dl,'Inventory Status',verified[id]?'Verified':'Pending');addRow(dl,'Last Verified Date',verified[id]?new Date(verified[id]).toLocaleString('en-PH'):'Not yet verified');panel.append(dl);const button=document.createElement('button');button.type='button';button.textContent=verified[id]?'Verify Again':'Mark as Verified';button.addEventListener('click',()=>{verified[id]=new Date().toISOString();save();updateDashboard();showAsset(id);});panel.append(button);}
+function searchAsset(){const id=$('assetID').value.trim().toUpperCase();if(!id){$('result').replaceChildren();const p=document.createElement('p');p.className='error';p.textContent='Enter an Asset ID first.';$('result').append(p);return;}showAsset(id);}
+$('searchBtn').addEventListener('click',searchAsset);$('assetID').addEventListener('keydown',e=>{if(e.key==='Enter')searchAsset();});
+let stream=null,scanning=false,session=0,timer=null;
+function stopScanner(){scanning=false;session++;if(timer!==null){clearTimeout(timer);timer=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}const v=$('scannerVideo');v.pause();v.srcObject=null;v.style.display='none';$('stopBtn').hidden=true;}
+async function startScanner(){if(scanning)return;const msg=$('scannerMessage');if(!('BarcodeDetector' in window)){msg.textContent='QR detection is not supported by this browser. Use Asset ID search instead.';return;}if(!navigator.mediaDevices?.getUserMedia){msg.textContent='Camera access is unavailable. Use HTTPS and allow camera permission.';return;}let detector;try{const formats=await BarcodeDetector.getSupportedFormats();if(!formats.includes('qr_code')){msg.textContent='This browser does not support QR detection.';return;}detector=new BarcodeDetector({formats:['qr_code']});}catch(e){msg.textContent='Unable to initialize QR detection.';return;}scanning=true;const current=++session;msg.textContent='Requesting camera permission...';try{const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});if(!scanning||current!==session){acquired.getTracks().forEach(t=>t.stop());return;}stream=acquired;const v=$('scannerVideo');v.srcObject=stream;v.style.display='block';$('stopBtn').hidden=false;await v.play();msg.textContent='Point your camera at a QR code containing FA001, FA002, or FA003.';async function detect(){if(!scanning||current!==session)return;try{const codes=await detector.detect(v);if(codes.length){const id=codes[0].rawValue.trim().toUpperCase();stopScanner();$('assetID').value=id;msg.textContent='Scanned: '+id;showAsset(id);return;}}catch(e){/* Retry transient camera-frame errors */}if(scanning&&current===session)timer=setTimeout(detect,250);}detect();}catch(e){stopScanner();msg.textContent='Could not open camera. Check browser permission and try again.';}}
+$('scanBtn').addEventListener('click',startScanner);$('stopBtn').addEventListener('click',()=>{stopScanner();$('scannerMessage').textContent='Camera stopped.';});window.addEventListener('pagehide',stopScanner);
+function csvCell(value){const text=String(value??'');return '"'+text.replace(/"/g,'""')+'"';}
+$('exportBtn').addEventListener('click',()=>{const headers=['AssetID','Description','Store','AssetClass','Cost','DeploymentDate','Status','InventoryStatus','LastVerifiedDate'];const rows=assets.map(a=>[a.id,a.description,a.store,a.assetClass,a.cost,a.deploymentDate,a.status,verified[a.id]?'Verified':'Pending',verified[a.id]||'']);const csv='\uFEFF'+[headers,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='asset-verification-test.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$('resetBtn').addEventListener('click',()=>{if(!confirm('Clear all test verification records on this device?'))return;verified={};save();updateDashboard();const id=$('assetID').value.trim().toUpperCase();if(knownIds.has(id))showAsset(id);});
+updateDashboard();
+
+// Microsoft Entra sign-in test. No credentials or access tokens are stored in app code.
+const authStatus=$('authStatus');
+let authClient=null;
+const loginConfig={auth:{clientId:'e03a5515-7394-433e-97b8-b8a0d84b5aa0',authority:'https://login.microsoftonline.com/c1fbcb63-cd93-470e-83b4-20bfe9357f64',redirectUri:'https://noah1142.github.io/fixed-asset-inventory/',navigateToLoginRequestUrl:false},cache:{cacheLocation:'localStorage',storeAuthStateInCookie:false}};
+function renderAuth(){
+ const account=authClient?.getAllAccounts()[0];
+ $('signInBtn').hidden=Boolean(account)||!authClient;
+ $('signOutBtn').hidden=!account;
+ authStatus.textContent=account?'Signed in: '+(account.username||account.name||'Microsoft account'):'Not signed in. Your sample inventory still works without sign-in.';
+}
+async function initAuth(){
+ if(typeof msal==='undefined'){authStatus.textContent='Microsoft sign-in library could not load. Check your internet connection. Sample inventory remains available.';return;}
+ try{
+  authClient=new msal.PublicClientApplication(loginConfig);
+  await authClient.handleRedirectPromise();
+  renderAuth();
+ }catch(error){authStatus.textContent='Microsoft sign-in setup failed: '+(error.errorCode||error.message||'Unknown error');$('signInBtn').hidden=false;}
+}
+$('signInBtn').addEventListener('click',async()=>{
+ if(!authClient){authStatus.textContent='Sign-in is not ready. Reload and try again.';return;}
+ try{authStatus.textContent='Opening Microsoft sign-in...';await authClient.loginRedirect({scopes:['openid','profile','User.Read']});}
+ catch(error){authStatus.textContent='Sign-in failed: '+(error.errorCode||error.message||'Unknown error');}
+});
+$('signOutBtn').addEventListener('click',async()=>{
+ if(!authClient)return;
+ try{await authClient.logoutRedirect({postLogoutRedirectUri:loginConfig.auth.redirectUri});}
+ catch(error){authStatus.textContent='Sign-out failed: '+(error.errorCode||error.message||'Unknown error');}
+});
+initAuth();
+
+</script>
+</body>
+</html>
